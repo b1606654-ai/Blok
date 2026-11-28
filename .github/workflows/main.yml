@@ -26,7 +26,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p extracted
-          ZIP_FILE="$(find . -maxdepth 3 -type f \\( -iname 'NovaLite*.zip' -o -iname 'novalite*.zip' \\) -print -quit || true)"
+          ZIP_FILE="$(find . -maxdepth 4 -type f -name '*.zip' | grep -i 'novalite' | head -n 1 || true)"
           if [ -n "$ZIP_FILE" ]; then
             unzip -o "$ZIP_FILE" -d extracted
           else
@@ -37,13 +37,13 @@ jobs:
 
           SETTINGS="$(find extracted -type f \( -name 'settings.gradle' -o -name 'settings.gradle.kts' \) -print -quit)"
           if [ -z "$SETTINGS" ]; then
-            echo "Could not find settings.gradle or settings.gradle.kts."
+            echo "Gradle settings file not found."
             find extracted -maxdepth 5 -type f | head -200
             exit 1
           fi
           PROJECT_DIR="$(dirname "$SETTINGS")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Found project at: $PROJECT_DIR"
+          echo "Project located at: $PROJECT_DIR"
 
       - name: Install Gradle 8.7
         shell: bash
