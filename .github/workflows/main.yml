@@ -1,0 +1,47 @@
+
+name: Build NOVA LITE APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Extract project ZIP if present
+        run: |
+          if [ -f NovaLite-v6.zip ]; then
+            unzip -o NovaLite-v6.zip -d project
+          elif [ -f NovaLite.zip ]; then
+            unzip -o NovaLite.zip -d project
+          else
+            mkdir -p project
+            cp -r . project/
+          fi
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK
+        run: |
+          cd project
+          gradle assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NOVA-LITE-APK
+          path: project/app/build/outputs/apk/debug/*.apk
+          
