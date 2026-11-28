@@ -1,4 +1,3 @@
-
 name: Build NOVA LITE APK
 
 on:
@@ -6,42 +5,79 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Extract project ZIP if present
+      - name: Locate and extract project
+        shell: bash
         run: |
-          if [ -f NovaLite-v6.zip ]; then
-            unzip -o NovaLite-v6.zip -d project
-          elif [ -f NovaLite.zip ]; then
-            unzip -o NovaLite.zip -d project
+          set -euo pipefail
+          mkdir -p extracted
+          ZIP_FILE="$(find . -maxdepth 3 -type f \\( -iname 'NovaLite*.zip' -o -iname 'novalite*.zip' \\) -print -quit || true)"
+          if [ -n "$ZIP_FILE" ]; then
+            unzip -o "$ZIP_FILE" -d extracted
           else
-            mkdir -p project
-            cp -r . project/
+            echo "No NOVA LITE ZIP found; using repository contents."
+            mkdir -p extracted/repo
+            rsync -a --exclude='.git' --exclude='extracted' ./ extracted/repo/
           fi
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+          SETTINGS="$(find extracted -type f \( -name 'settings.gradle' -o -name 'settings.gradle.kts' \) -print -quit)"
+          if [ -z "$SETTINGS" ]; then
+            echo "Could not find settings.gradle or settings.gradle.kts."
+            find extracted -maxdepth 5 -type f | head -200
+            exit 1
+          fi
+          PROJECT_DIR="$(dirname "$SETTINGS")"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Found project at: $PROJECT_DIR"
 
-      - name: Build APK
+      - name: Install Gradle 8.7
+        shell: bash
         run: |
-          cd project
-          gradle assembleDebug
+          set -euo pipefail
+          curl -fsSL https://services.gradle.org/distributions/gradle-8.7-bin.zip -o /tmp/gradle.zip
+          unzip -q /tmp/gradle.zip -d /tmp
+          echo "/tmp/gradle-8.7/bin" >> "$GITHUB_PATH"
 
-      - name: Upload APK
+      - name: Build debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+          gradle --no-daemon assembleDebug
+
+      - name: Find APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find "$PROJECT_DIR" -type f -path '*/build/outputs/apk/*/*.apk' -print -quit)"
+          if [ -z "$APK" ]; then
+            echo "APK output not found."
+            find "$PROJECT_DIR" -type f | tail -200
+            exit 1
+          fi
+          mkdir -p output
+          cp "$APK" output/NOVA-LITE-debug.apk
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: NOVA-LITE-APK
-          path: project/app/build/outputs/apk/debug/*.apk
+          path: output/NOVA-LITE-debug.apk
+          if-no-files-found: error
+          retention-days: 7
           
